@@ -1937,3 +1937,16 @@ body.scrolled main { -webkit-mask-image: linear-gradient(to bottom, transparent,
 .cal-d:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: none; }
 .cal-d.sel { background: var(--card); box-shadow: 0 0 0 1px var(--hair); }
 .cal-d.today .cal-n { background: none; color: var(--ink); text-decoration: underline 2px var(--green); text-underline-offset: 4px; }
+
+/* =====================  Monochrome  ===================== */
+/* the line you write on never gets a focus box */
+.txt:focus, .txt:focus-visible { outline: none !important; box-shadow: none !important; }
+/* one ink colour for everything that used to be green: the caret, rings, bars, dots and buttons.
+   Black in light mode, white in dark mode. (The estimating glow keeps its own colours.) */
+:root { --green: var(--ink); --green-soft: color-mix(in srgb, var(--ink) 8%, transparent); }
+.caret i { background: var(--ink); }
+.caret svg { stroke: var(--ink); }
+.txt { caret-color: var(--ink); }
+.logo, .brand { color: var(--ink); }
+.sd-times s, .s-times s { background: var(--ink); opacity: .55; }
+:root[data-mode="dark"] { --green: var(--ink); --green-soft: color-mix(in srgb, var(--ink) 10%, transparent); }
