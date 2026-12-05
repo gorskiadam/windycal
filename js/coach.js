@@ -113,7 +113,7 @@ export function initCoach(isEnabled) {
     </div>`;
   document.querySelector('.app').append(el);
   el.querySelector('.co-again').addEventListener('click', () => { sfx('pop'); render(true); });
-  spring = new Spring(x => { paint(x); if (x <= 0.001 && !open) { el.classList.remove('live'); main.style.transform = ''; main.style.opacity = ''; } }, { stiffness: 200, damping: 24 });
+  spring = new Spring(x => { paint(x); document.getElementById('coachbtn')?.classList.toggle('on', x > 0.5); if (x <= 0.001 && !open) { el.classList.remove('live'); main.style.transform = ''; main.style.opacity = ''; } }, { stiffness: 200, damping: 24 });
   spring.jump(0);
 
   // touch: lock the direction after a few pixels; horizontal moves the coach, vertical scrolls

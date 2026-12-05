@@ -54,8 +54,10 @@ export async function renderTip(view) {
 export function initTip(getView) {
   const head = document.querySelector('.head');
   const el = document.createElement('p'); el.id = 'tip'; el.className = 'tip'; el.hidden = true;
-  el.innerHTML = `<i>${SPARK}</i><span></span><button type="button" aria-label="${t('close')}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+  el.innerHTML = `<i>${SPARK}</i><em class="tip-label">${t('tipLabel')}</em><span></span><button type="button" aria-label="${t('close')}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
   head.append(el);
+  // The tip waits folded as a small "Tip"; tap it to read, tap again to fold it.
+  el.addEventListener('click', ev => { if (!ev.target.closest('button')) el.classList.toggle('show'); });
   el.querySelector('button').addEventListener('click', () => {
     const today = dayKey(0); if (state.tips?.[today]) state.tips[today].dismissed = true;
     save(); el.classList.add('bye'); setTimeout(() => { el.classList.remove('bye'); renderTip(getView()); }, 260);

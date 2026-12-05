@@ -14,6 +14,9 @@ export function openSettings() { render(); sheet().classList.add('open'); sfx('p
 export function closeSettings() { sheet().classList.remove('open'); }
 
 const seg = (key, cur, opts) => `<div class="bseg">${opts.map(([v, l]) => `<button type="button" data-set="${key}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+// On / Off, as two buttons (Stickly's way) instead of a toggle switch. Missing means On.
+const onoff = key => { const on = state.settings[key] !== false;
+  return `<div class="bseg bseg-sm">${[[true, t('on')], [false, t('off')]].map(([v, l]) => `<button type="button" data-onoff="${key}" data-v="${v}" class="${on === v ? 'on' : ''}" aria-pressed="${on === v}">${l}</button>`).join('')}</div>`; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function goalBox() {
@@ -57,14 +60,23 @@ function render() {
     ${row(t('appearance'), seg('theme', s.theme || 'auto', [['auto', t('auto')], ['light', t('light')], ['dark', t('dark')]]))}
     ${row(t('units'), seg('units', s.units || 'metric', [['metric', t('metric')], ['imperial', t('imperial')]]))}
     ${row(t('language'), seg('lang', s.lang || 'en', [['en', 'English'], ['pl', 'Polski']]))}
-    ${row(t('sound'), `<button type="button" class="switch ${s.sound !== false ? 'on' : ''}" data-act="sound" role="switch" aria-checked="${s.sound !== false}"><i></i></button>`)}
+    ${row(t('sound'), onoff('sound'))}
   </div></div>
 
   <div class="sec"><h3>${t('extras')}</h3><div class="grp">
-    ${row(t('water'), `<button type="button" class="switch ${s.water !== false ? 'on' : ''}" data-act="water" role="switch" aria-checked="${s.water !== false}"><i></i></button>`, t('waterSub'))}
+    ${row(t('water'), onoff('water'), t('waterSub'))}
     ${s.water !== false ? row(t('waterGoalLbl'), `<div class="num"><input type="number" inputmode="numeric" data-in="waterGoalMl" value="${waterGoalMl()}" min="250" max="6000" step="250"><i>ml</i></div>`, t('glassIs')) : ''}
-    ${row(t('intel'), `<button type="button" class="switch ${s.intel !== false ? 'on' : ''}" data-act="intel" role="switch" aria-checked="${s.intel !== false}"><i></i></button>`, t('intelSub'))}
-    ${row(t('photos'), `<button type="button" class="switch ${s.photos !== false ? 'on' : ''}" data-act="photos" role="switch" aria-checked="${s.photos !== false}"><i></i></button>`, t('photosSub'))}
+    ${row(t('intel'), onoff('intel'), t('intelSub'))}
+    ${row(t('photos'), onoff('photos'), t('photosSub'))}
+  </div></div>
+
+  <div class="sec"><h3>${t('sumTitle')}</h3><div class="grp">
+    ${row(t('barNum'), seg('barNum', s.barNum || 'eaten', [['eaten', t('barEaten')], ['left', t('barLeft')]]))}
+    ${row(t('barMacs'), onoff('barMacs'), t('barMacsSub'))}
+    <div class="st-row st-col"><span>${t('sumTitle')}<small>${t('sumSub')}</small></span>
+      <div class="chips">${[['bar', 'sumBar'], ['macs', 'sumMacs'], ['times', 'sumTimes'], ...(s.water !== false ? [['water', 'sumWater']] : []), ['note', 'sumNote']].map(([p, l]) => {
+        const on = !(s.sumHide || []).includes(p);
+        return `<button type="button" class="chip ${on ? 'on' : ''}" data-part="${p}" aria-pressed="${on}"><i></i>${t(l)}</button>`; }).join('')}</div></div>
   </div></div>
 
   <div class="sec" id="syncsec">${syncBox()}</div>
@@ -120,10 +132,8 @@ export function initSettings() {
     if (b.dataset.act === 'sync-now') { syncNow(); return; }
     if (b.dataset.act === 'sync-off') { stopSync(); paintSync(); sfx('off'); return; }
     if (b.dataset.act === 'sync-link') { copy(syncLink()).then(ok => { b.textContent = ok ? t('copied') : syncLink(); setTimeout(paintSync, 1800); }); return; }
-    if (b.dataset.act === 'sound') s.sound = s.sound === false;
-    else if (b.dataset.act === 'water') s.water = s.water === false;
-    else if (b.dataset.act === 'photos') s.photos = s.photos === false;
-    else if (b.dataset.act === 'intel') s.intel = s.intel === false;
+    if (b.dataset.onoff) { if ((s[b.dataset.onoff] !== false) === (b.dataset.v === 'true')) return; s[b.dataset.onoff] = b.dataset.v === 'true'; }
+    else if (b.dataset.part) { const h = new Set(s.sumHide || []); h.has(b.dataset.part) ? h.delete(b.dataset.part) : h.add(b.dataset.part); s.sumHide = [...h]; }
     else if (b.dataset.act === 'reset') s.goalOverride = null;
     else if (b.dataset.set === 'sex' || b.dataset.set === 'goal') s.body = { ...(s.body || {}), [b.dataset.set]: b.dataset.v };
     else if (b.dataset.set) s[b.dataset.set] = b.dataset.v;

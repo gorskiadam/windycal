@@ -18,9 +18,18 @@ const $ = id => document.getElementById(id);
 const KEY = 'windy.v1';
 const RING = 125.66;
 const SPARK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M10 3c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7z"/><path d="M18.5 14c.3 2.3 1.2 3.2 3.5 3.5-2.3.3-3.2 1.2-3.5 3.5-.3-2.3-1.2-3.2-3.5-3.5 2.3-.3 3.2-1.2 3.5-3.5z" opacity=".55"/></svg>';
-const CAM = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.3-2h5l1.3 2h1.7A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.4"/></svg>';
 const TRASH = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9.5 7V5h5v2"/><path d="M6.5 7l1 12a2 2 0 0 0 2 2h5a2 2 0 0 0 2-2l1-12"/></svg>';
-const MIC = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg>';
+// The view switcher's icons, drawn like Stickly's: thin strokes, round ends.
+const NAV = {
+  today: '<circle cx="8" cy="8" r="2.6"/><path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1"/>',
+  weekly: '<rect x="2.5" y="3.2" width="11" height="10.3" rx="2"/><path d="M2.5 6.4h11M5.5 1.9v2.4M10.5 1.9v2.4"/>',
+};
+// The estimating glow: three green waves that rise from the line together, each with an uneven
+// top that keeps flowing, plus a few specks of light drifting up out of them.
+const BEAM = '<b class="bw bw1"></b><b class="bw bw2"></b><b class="bw bw3"></b><b class="bline"></b>' +
+  [[6, 0, 2.6, 26], [17, .9, 2, 34], [29, .35, 3, 22], [41, 1.4, 2.2, 30], [52, .6, 2.8, 36], [63, 1.1, 2, 24], [74, .2, 2.6, 32], [85, 1.6, 2.2, 28], [94, .8, 3, 20]]
+    .map(([x, d, z, h]) => `<em style="--x:${x}%;--d:${d}s;--z:${z}px;--h:${h}px"></em>`).join('');
+const navIcon = v => `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV[v]}</svg>`;
 
 // ---------- state ----------
 export const state = { days: {}, settings: {} };
@@ -96,10 +105,9 @@ function makeRow(e) {
     <div class="l">
       <textarea class="txt" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" enterkeyhint="done"></textarea>
       <div class="sub"><i class="dot"></i><span></span></div>
-      <div class="tools"><button class="tool cam" type="button">${CAM}</button><button class="tool mic" type="button">${MIC}</button></div>
       <button class="x" type="button" tabindex="-1">${TRASH}</button>
     </div>
-    <i class="beam" aria-hidden="true"></i>
+    <i class="beam" aria-hidden="true">${BEAM}</i>
     <button class="r" type="button" tabindex="-1">
       <span class="kcal"><b>0</b><small>kcal</small></span>
       <span class="macs">${t('pcf').map((l, i) => `<em class="m-${MACROS[i]}">${l}</em> <i>0</i>`).join(' · ')}</span>
@@ -109,10 +117,6 @@ function makeRow(e) {
   const ta = row.querySelector('.txt');
   ta.value = e ? e.text : '';
   ta.placeholder = e ? '' : t(view === 'tomorrow' ? 'placeholderTomorrow' : view === 'yesterday' ? 'placeholderYesterday' : 'placeholder');
-  row.querySelector('.mic').title = t('dictate'); row.querySelector('.mic').setAttribute('aria-label', t('dictate'));
-  const cam = row.querySelector('.cam'); cam.title = t('takePhoto'); cam.setAttribute('aria-label', t('takePhoto'));
-  cam.addEventListener('click', ev => { ev.stopPropagation(); pickPhoto(); });
-  row.classList.toggle('no-cam', state.settings.photos === false);
 
   ta.addEventListener('input', () => {
     fit(ta); updateHint();
@@ -125,7 +129,6 @@ function makeRow(e) {
     if (!row._e) return ta.focus();
     openDetail(row);
   });
-  row.querySelector('.mic').addEventListener('click', () => dictate(row));
   const x = row.querySelector('.x'); x.title = t('mDelete'); x.setAttribute('aria-label', t('mDelete'));
   x.addEventListener('click', () => { clearTimeout(row._t); ta.value = ''; commit(row); });
   if (e) { rows.set(e.id, row); row._sig = sig(e); paint(row, false); }
@@ -334,7 +337,7 @@ function updateHint() {
   if (s) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = `${t('sameAs')} ${s}`; b.onclick = acceptSuggestion;
     h.append(b, Object.assign(document.createElement('kbd'), { textContent: 'Tab' }));
-  } else h.textContent = view === 'tomorrow' ? t('helloTomorrow') : view === 'yesterday' ? t('helloYesterday') : t('hello', (state.settings.name || '').trim());
+  } else h.textContent = view === 'tomorrow' ? t('helloTomorrow') : view === 'yesterday' ? t('helloYesterday') : t('hello', '');
 }
 
 // ---------- a photo of the meal ----------
@@ -391,31 +394,23 @@ async function estimatePhoto(e, data) {
   refreshAll(); paintDetail(true);
 }
 
-// ---------- dictation ----------
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-function dictate(row) {
-  if (!SR) return toast(t('noDictation'));
-  const btn = row.querySelector('.mic');
-  if (rec) { rec.stop(); return; }
-  rec = new SR(); rec.lang = locale(); rec.interimResults = false;
-  btn.classList.add('listening');
-  rec.onresult = ev => { const d = draftRow(); if (!d) return; const ta = d.querySelector('.txt'); ta.value = ev.results[0][0].transcript; fit(ta); commit(d); };
-  rec.onerror = ev => { if (ev.error !== 'aborted' && ev.error !== 'no-speech') toast(t('noDictation')); };
-  rec.onend = () => { btn.classList.remove('listening'); rec = null; };
-  try { rec.start(); } catch { rec = null; btn.classList.remove('listening'); }
-}
 
 // ---------- heading and summary bar ----------
 const ring = new Spring(x => { $('ring').style.strokeDashoffset = Math.max(0, RING * (1 - x)); }, { stiffness: 110, damping: 13 });
 let firstTotals = true;
 
+// Today opens with a greeting, like Stickly's wall: "Good afternoon, Adam".
+function greeting() {
+  const h = new Date().getHours(), name = (state.settings.name || '').trim();
+  return t(h < 5 ? 'gEvening' : h < 12 ? 'gMorning' : h < 18 ? 'gAfternoon' : 'gEvening', name);
+}
 function renderHead(swap) {
   const head = document.querySelector('.head');
   const d = new Date(); d.setDate(d.getDate() + (OFFSET[view] || 0));
-  $('title').textContent = t(view);
+  $('title').textContent = view === 'today' ? greeting() : t(view);
   $('dateline').textContent = view === 'weekly' ? t('weekHead') : longDate(d);
-  $('eaten').hidden = view === 'weekly';
+  $('eaten').hidden = view === 'weekly'; $('hline').hidden = view === 'weekly';
+  document.querySelector('.head').classList.toggle('greet', view === 'today');
   if (swap) { head.classList.remove('swap'); void head.offsetWidth; head.classList.add('swap'); }
 }
 
@@ -446,14 +441,19 @@ export function renderTotals() {
   const tot = totalsOf(list(curKey())), T = targets(state.settings), kcal = Math.round(tot.kcal);
   const any = list(curKey()).some(e => e.items?.length);
   $('eaten').textContent = any ? t(view === 'tomorrow' ? 'planned' : 'eaten', num(kcal)) : t(view === 'tomorrow' ? 'nothingPlanned' : 'nothingYet');
-  countTo($('bEaten'), kcal, num, instant);
+  // The bar's big number is what you've eaten, or (your choice in Settings) what's left.
+  const leftMode = state.settings.barNum === 'left', over = kcal > T.kcal;
+  countTo($('bEaten'), leftMode ? Math.abs(T.kcal - kcal) : kcal, num, instant);
   countTo($('bGoal'), T.kcal, num, instant);
-  const over = kcal > T.kcal;
   $('bar').classList.toggle('over', over);
-  $('bLeft').textContent = over ? t('over', num(kcal - T.kcal)) : t('left', num(T.kcal - kcal));
-  const ri = $('ringIn'); if (ri) { ri.querySelector('b').textContent = num(Math.abs(T.kcal - kcal)); ri.querySelector('i').textContent = over ? t('ringOver') : t('ringLeft'); }
+  $('bar').classList.toggle('left-mode', leftMode);
+  $('bar').classList.toggle('no-macs', state.settings.barMacs === false);
+  $('bLeft').textContent = leftMode ? t(over ? 'barOverSub' : 'barLeftSub', num(kcal)) : over ? t('over', num(kcal - T.kcal)) : t('left', num(T.kcal - kcal));
+  const ri = $('ringIn'); // the ring's middle says the other number, so the two never repeat each other
+  if (ri) { ri.querySelector('b').textContent = num(leftMode ? kcal : Math.abs(T.kcal - kcal)); ri.querySelector('i').textContent = leftMode ? t('coachEaten') : over ? t('ringOver') : t('ringLeft'); }
   const frac = Math.min(kcal / T.kcal, 1);
   instant ? ring.jump(frac) : ring.set(frac);
+  $('hfill').style.transform = `scaleX(${frac})`; $('hline').classList.toggle('over', over);
   for (const el of document.querySelectorAll('.mac')) {
     const k = el.dataset.m, v = Math.round(tot[k]);
     countTo(el.querySelector('.n'), v, num, instant);
@@ -462,10 +462,15 @@ export function renderTotals() {
 }
 
 // ---------- views ----------
+let pillPlaced = false; // the first time, the pill appears in place instead of sliding in from the edge
 function movePill() {
   const on = $('days').querySelector('button.on'), pill = $('pill');
+  if (!pillPlaced) pill.style.transition = 'none';
   pill.style.width = on.offsetWidth + 'px'; pill.style.transform = `translateX(${on.offsetLeft}px)`;
+  if (!pillPlaced && on.offsetWidth) { void pill.offsetWidth; pill.style.transition = ''; pillPlaced = true; }
 }
+// The camera sits in the bottom-right corner (not on the food lines), like Stickly's box.
+function paintCam() { $('camfab').classList.toggle('away', view === 'weekly' || state.settings.photos === false); $('camfab').title = t('takePhoto'); $('camfab').setAttribute('aria-label', t('takePhoto')); }
 function setView(v, swap = true) {
   if (document.activeElement?.classList.contains('txt')) document.activeElement.blur();
   view = v;
@@ -473,7 +478,8 @@ function setView(v, swap = true) {
   movePill();
   $('log').hidden = v === 'weekly'; $('weekly').hidden = v !== 'weekly';
   $('bar').classList.toggle('away', v === 'weekly');
-  closeDetail(); closePeek(); if (v === 'weekly') { closeSummary(); closeCoach(); }
+  paintCam();
+  closeDetail(); closePeek(); closeSee(); if (v === 'weekly') { closeSummary(); closeCoach(); }
   renderHead(swap);
   if (v === 'weekly') renderWeekly($('weekly'));
   else { renderLog(); renderTotals(); }
@@ -482,7 +488,8 @@ function setView(v, swap = true) {
 }
 
 function renderChrome() {
-  $('days').querySelectorAll('button').forEach(b => { b.textContent = t(b.dataset.view); });
+  $('days').querySelectorAll('button').forEach(b => { b.innerHTML = navIcon(b.dataset.view) + `<span>${t(b.dataset.view === 'weekly' ? 'week' : b.dataset.view)}</span>`; b.title = t(b.dataset.view); });
+  $('coachlbl').textContent = t('coach');
   document.querySelectorAll('.mac').forEach(el => { el.classList.add('m-' + el.dataset.m); el.querySelector('.lbl').innerHTML = icon(el.dataset.m, 13) + `<span>${t(el.dataset.m)}</span>`; });
   $('setbtn').title = `${t('settings')} (⌘,)`; $('setbtn').setAttribute('aria-label', t('settings'));
   requestAnimationFrame(movePill);
@@ -493,7 +500,7 @@ export function applySettings() {
   setLang(s.lang || 'en'); setSound(s.sound !== false);
   const dark = s.theme === 'dark' || ((s.theme || 'auto') === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.mode = dark ? 'dark' : 'light';
-  document.querySelector('meta[name=theme-color]').content = dark ? '#1C1B19' : '#ffffff';
+  document.querySelector('meta[name=theme-color]').content = dark ? '#0E0E0E' : '#F7F5F0';
   renderChrome(); setView(view, false);
 }
 
@@ -727,6 +734,7 @@ dim.addEventListener('click', closeDetail);
 // ---------- Windy's own menu: right-click a food (or long-press on a phone) ----------
 const ICO = {
   details: '<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="16" r="3"/>',
+  see: '<path d="M2.5 12s3.5-6.2 9.5-6.2 9.5 6.2 9.5 6.2-3.5 6.2-9.5 6.2S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.7"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   fix: '<path d="M10 3c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7z"/>',
   dup: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
@@ -735,15 +743,15 @@ const ICO = {
   del: '<path d="M4 7h16"/><path d="M9.5 7V5h5v2"/><path d="M6.5 7l1 12a2 2 0 0 0 2 2h5a2 2 0 0 0 2-2l1-12"/>',
 };
 const ctx = document.createElement('div'); ctx.className = 'ctx'; ctx.setAttribute('role', 'menu'); document.body.append(ctx);
-let ctxRow = null;
+let ctxRow = null, ctxAt = [0, 0];
 const closeCtx = () => { ctx.classList.remove('open'); ctxRow?.classList.remove('ctx-on'); ctxRow = null; };
 function openCtx(row, x, y) {
   const e = row._e && locate(row._e.id); if (!e) return;
   closeCtx(); getSelection()?.removeAllRanges();
-  ctxRow = row; row.classList.add('ctx-on');
+  ctxRow = row; row.classList.add('ctx-on'); ctxAt = [x, y];
   const onToday = (state.days[dayKey(0)] || []).includes(e);
   const item = (a, label, cls = '') => `<button type="button" role="menuitem" class="${cls}" data-a="${a}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICO[a]}</svg><span>${label}</span></button>`;
-  ctx.innerHTML = item('details', t('ctxDetails')) + item('edit', t('ctxEdit')) + item('fix', t('ctxFix')) + '<i></i>'
+  ctx.innerHTML = item('see', t('ctxSee')) + item('edit', t('ctxEdit')) + item('fix', t('ctxFix')) + '<i></i>'
     + item('dup', t('ctxDup')) + item('move', t(onToday ? 'mToTomorrow' : 'mToToday')) + item('copy', t('ctxCopy')) + '<i></i>' + item('del', t('mDelete'), 'danger');
   ctx.style.left = '0px'; ctx.style.top = '0px'; ctx.classList.add('measure');
   const w = ctx.offsetWidth, h = ctx.offsetHeight; ctx.classList.remove('measure');
@@ -753,9 +761,47 @@ function openCtx(row, x, y) {
   ctx.querySelector('button').focus({ preventScroll: true });
   navigator.vibrate?.(8);
 }
+// ---------- See details: one food at a glance, in a small paper card (Stickly's panel) ----------
+// Calories, where they come from, and what's in it. "Edit details" opens the full editor.
+const see = document.createElement('div'); see.className = 'see'; see.setAttribute('role', 'dialog'); document.body.append(see);
+let seeRow = null;
+const closeSee = () => { see.classList.remove('open'); seeRow = null; };
+function openSee(row, x, y) {
+  const e = row._e && locate(row._e.id); if (!e) return;
+  closeDetail(); seeRow = row;
+  const T = targets(state.settings), tot = totalsOf([e]), m = e.mult || 1, items = e.items || [];
+  const kcal = Math.round(tot.kcal), parts = [tot.protein * 4, tot.carbs * 4, tot.fat * 9], sum = parts.reduce((a, b) => a + b, 0) || 1;
+  const when = new Date(e.ts).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+  const rough = e.status === 'rough' || items.some(it => it.confidence === 'low');
+  see.innerHTML = `
+    <div class="see-top"><p class="see-name">${esc(e.text)}</p><button type="button" class="see-x" aria-label="${t('close')}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <p class="see-when">${t(period(e))} · ${when}${rough ? ` · ${t('rough')}` : ''}</p>
+    ${items.length ? `
+    <div class="see-k"><b>${num(kcal)}</b><span>kcal</span><em>${t('seeOfDay', Math.round((kcal / T.kcal) * 100))}</em></div>
+    <div class="see-bar">${MACROS.map((k, i) => `<i class="m-${k}" style="flex-grow:${parts[i] / sum}"></i>`).join('')}</div>
+    <div class="see-macs">${MACROS.map(k => `<div class="m-${k}"><span>${icon(k, 13)}${t(k)}</span><b>${num(tot[k])} g</b></div>`).join('')}</div>
+    <p class="see-h">${t('seeItems')}</p>
+    <ul class="see-items">${items.map(it => `<li><span>${esc(it.name)}${it.portion ? `<small>${esc(it.portion)}${it.grams ? ` · ${num(it.grams * m)} g` : ''}</small>` : ''}</span><b>${num((it.calories || 0) * m)}</b></li>`).join('')}</ul>`
+    : `<p class="see-empty">${t(e.status === 'pending' ? 'estimating' : 'seeNone')}</p>`}
+    <button type="button" class="see-edit">${t('seeEdit')}</button>`;
+  see.querySelector('.see-x').onclick = closeSee;
+  see.querySelector('.see-edit').onclick = () => { closeSee(); openDetail(row); };
+  see.classList.remove('open'); see.style.left = '0px'; see.style.top = '0px'; see.classList.add('measure');
+  const w = see.offsetWidth, h = see.offsetHeight; see.classList.remove('measure');
+  const left = innerWidth < 600 ? (innerWidth - w) / 2 : Math.max(12, Math.min(x, innerWidth - w - 12));
+  const top = Math.max(12, Math.min(y, innerHeight - h - 12));
+  see.style.left = left + 'px'; see.style.top = top + 'px'; see.style.transformOrigin = `${x - left}px ${y - top}px`;
+  void see.offsetWidth; see.classList.add('open'); sfx('pop');
+}
+document.addEventListener('pointerdown', ev => { if (seeRow && !ev.target.closest('.see, .ctx')) closeSee(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && seeRow) closeSee(); });
+addEventListener('resize', () => { if (seeRow) closeSee(); });
+$('scroll').addEventListener('scroll', () => { if (seeRow) closeSee(); }, { passive: true });
+
 function ctxAction(a) {
   const row = ctxRow, e = row && row._e && locate(row._e.id); closeCtx(); if (!e) return;
-  if (a === 'details') openDetail(row);
+  if (a === 'see') openSee(row, ...ctxAt);
+  else if (a === 'details') openDetail(row);
   else if (a === 'edit') focusRow(row);
   else if (a === 'fix') { openDetail(row); setTimeout(() => card.querySelector('.dv-fix input')?.focus(), 420); }
   else if (a === 'del') { row.querySelector('.txt').value = ''; commit(row); }
@@ -872,8 +918,18 @@ addEventListener('windy:saved', relearn); addEventListener('windy:synced', relea
 
 // ---------- wiring ----------
 $('days').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b && b.dataset.view !== view) { sfx('pop'); setView(b.dataset.view); } });
-$('setbtn').addEventListener('click', openSettings);
+$('camfab').addEventListener('click', () => { sfx('pop'); pickPhoto(); });
+$('setbtn').addEventListener('click', () => settingsOpen() ? closeSettings() : openSettings());
+// The logo always takes you home: Today, at the top, with everything else closed.
+function goHome() {
+  closeCtx(); closeDetail(); closeSummary(); closeCoach(); if (settingsOpen()) closeSettings();
+  if (view !== 'today') { sfx('pop'); setView('today'); }
+  else { $('scroll').scrollTo({ top: 0, behavior: 'smooth' }); renderHead(true); }
+  const b = $('brand'); b.classList.remove('hop'); void b.offsetWidth; b.classList.add('hop');
+}
+$('brand').addEventListener('click', ev => { ev.preventDefault(); goHome(); });
 addEventListener('resize', () => placeCaret(false));
+$('scroll').addEventListener('scroll', () => document.body.classList.toggle('scrolled', $('scroll').scrollTop > 4), { passive: true });
 $('scroll').addEventListener('click', ev => { if (view !== 'weekly' && (ev.target === $('scroll') || ev.target === $('log'))) focusRow(draftRow()); });
 addEventListener('resize', () => { movePill(); fitAll(); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySettings);

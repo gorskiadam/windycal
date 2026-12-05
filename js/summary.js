@@ -3,7 +3,7 @@
 //   drag it left  → a long strip across the page: the AI reads how you are eating
 //   drag it right → a long strip across the page: your trends as charts
 // Let go and it springs open or closed, depending on how far and how fast you pulled.
-import { state, totalsOf, keyOf, curKey } from './app.js';
+import { state, totalsOf, keyOf, curKey, save } from './app.js';
 import { t, num, locale, getLang, longDate } from './i18n.js';
 import { targets } from './goal.js';
 import { Spring, countTo, sfx, toast } from './fx.js';
@@ -12,6 +12,9 @@ import { waterOf, waterGoal, waterOn, setWater, ml, glassSVG, lastPour } from '.
 
 const WIND_UP = '<svg class="pan-wind" viewBox="0 0 640 60" preserveAspectRatio="none" aria-hidden="true"><path pathLength="100" d="M-20 16h380c40 0 60-12 100-12s60 14 200 8"/><path pathLength="100" d="M-20 32h260c50 0 70 12 120 12s90-16 300-8"/><path pathLength="100" d="M-20 48h440c30 0 50-10 80-10s50 8 160 6"/></svg>';
 const PAGES = ['sDay', 'sWeek', 'sMonth'];
+const SLIDERS = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2.2"/><circle cx="9" cy="16" r="2.2"/></svg>';
+const DONE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+let editing = false;
 let bar, panels = {}, openKind = null, progress = 0, page = 0;
 const springs = {};
 export const summaryOpen = () => !!openKind;
@@ -54,30 +57,43 @@ function renderDay(sec, animate) {
   const segs = [tot.protein * 4, tot.carbs * 4, tot.fat * 9];
   const segSum = segs.reduce((a, b) => a + b, 0) || 1, fill = tot.kcal / scale;
   const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // You choose which parts the summary shows: "Customize" turns each one on or off (also in Settings).
+  const hide = new Set(state.settings.sumHide || []), on = p => !hide.has(p);
+  const PARTS = [['bar', 'sumBar'], ['macs', 'sumMacs'], ['times', 'sumTimes'], ...(waterOn() ? [['water', 'sumWater']] : []), ['note', 'sumNote']];
+  const shown = PARTS.filter(([p]) => on(p)).length;
   sec.innerHTML = `
-    <div class="sd">
+    <div class="sd ${editing ? 'editing' : ''}">
       <div class="sd-top">
         <div class="sd-eaten"><span class="sd-l">${t('coachEaten')}</span><b><i data-n="${tot.kcal}">0</i></b><small>/ ${num(T.kcal)} kcal</small></div>
         <div class="sd-left ${over ? 'over' : ''}"><span class="sd-l">${over ? t('ringOver') : t('ringLeft')}</span><b><i data-n="${Math.abs(T.kcal - tot.kcal)}">0</i></b><small>${pct}%</small></div>
       </div>
-      <div class="sd-bar ${over ? 'over' : ''}">${MACROS.map((k, i) => `<s class="m-${k}" style="flex-grow:${(segs[i] / segSum) * fill};animation-delay:${i * 70}ms"></s>`).join('')}<s class="sd-rest" style="flex-grow:${Math.max(0, 1 - fill)}"></s>${over ? `<em style="left:${(T.kcal / scale) * 100}%"></em>` : ''}</div>
-      <div class="sd-macs">${MACROS.map(k => `
+      ${editing ? `<div class="sd-chips" role="group" aria-label="${t('sumTitle')}">${PARTS.map(([p, l]) => `<button type="button" class="chip ${on(p) ? 'on' : ''}" data-part="${p}" aria-pressed="${on(p)}"><i></i>${t(l)}</button>`).join('')}</div>` : ''}
+      ${on('bar') ? `<div class="sd-bar ${over ? 'over' : ''}">${MACROS.map((k, i) => `<s class="m-${k}" style="flex-grow:${(segs[i] / segSum) * fill};animation-delay:${i * 70}ms"></s>`).join('')}<s class="sd-rest" style="flex-grow:${Math.max(0, 1 - fill)}"></s>${over ? `<em style="left:${(T.kcal / scale) * 100}%"></em>` : ''}</div>` : ''}
+      ${on('macs') ? `<div class="sd-macs">${MACROS.map(k => `
         <div class="sd-mac m-${k}">
           <span>${icon(k, 14)}${t(k)}</span>
           <b><i data-n="${tot[k]}">0</i><small> / ${T[k]} g</small></b>
           <u><s style="transform:scaleX(${Math.min(tot[k] / T[k], 1)})"></s></u>
         </div>`).join('')}
-      </div>
-      <div class="sd-times">${Object.entries(times).map(([k, v]) => `<div class="${v ? '' : 'none'}"><span>${t(k)}</span><b><i data-n="${Math.round(v)}">0</i></b></div>`).join('')}</div>
-      ${waterOn() ? (() => {
+      </div>` : ''}
+      ${on('times') ? `<div class="sd-times">${Object.entries(times).map(([k, v]) => `<div class="${v ? '' : 'none'}"><span>${t(k)}</span><b><i data-n="${Math.round(v)}">0</i></b></div>`).join('')}</div>` : ''}
+      ${waterOn() && on('water') ? (() => {
         const k = curKey(), w = waterOf(k), g = waterGoal(), fresh = lastPour.k === k && Date.now() - lastPour.at < 900;
         return `<div class="s-water sd-water"><div class="sw-top"><span class="sw-l">${t('water')}</span><span class="sw-n"><b>${ml(w)}</b> / ${ml(g)}</span></div>
         <div class="sw-glasses">${Array.from({ length: Math.max(g, w) }, (_, i) => {
           const filling = fresh && i >= lastPour.from && i < lastPour.to, emptying = fresh && i >= lastPour.to && i < lastPour.from;
           return `<button type="button" data-g="${i + 1}" aria-label="${ml(i + 1)}">${glassSVG(i < w ? 1 : 0, filling ? 'pour' : emptying ? 'drain' : '')}</button>`;
         }).join('')}</div></div>`; })() : ''}
-      ${biggest ? `<p class="sd-note"><span>${t('biggest')}</span><b>${esc(biggest.text)}</b><em>${num(biggest.k)} kcal</em></p>` : ''}
+      ${biggest && on('note') ? `<p class="sd-note"><span>${t('biggest')}</span><b>${esc(biggest.text)}</b><em>${num(biggest.k)} kcal</em></p>` : ''}
+      ${!shown && !editing ? `<p class="sd-empty">${t('sumEmpty')}</p>` : ''}
+      <div class="sd-foot"><button type="button" class="sd-edit ${editing ? 'on' : ''}">${editing ? DONE : SLIDERS}<span>${t(editing ? 'sumDone' : 'sumEdit')}</span></button></div>
     </div>`;
+  sec.querySelector('.sd-edit').addEventListener('click', () => { editing = !editing; sfx('pop'); renderDay(sec, false); fitUp(); });
+  sec.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+    const h = new Set(state.settings.sumHide || []), p = c.dataset.part;
+    h.has(p) ? h.delete(p) : h.add(p);
+    state.settings.sumHide = [...h]; save(); sfx('pop'); renderDay(sec, false); fitUp();
+  }));
   sec.querySelectorAll('.sw-glasses button').forEach(b => b.addEventListener('click', () => { const g = +b.dataset.g, w = waterOf(curKey()); setWater(curKey(), g === w ? g - 1 : g); }));
   if (!animate) sec.querySelectorAll('.sd-bar s, .sd-mac s').forEach(x => { x.style.animation = 'none'; });
   runCounts(sec, !animate);
@@ -313,7 +329,7 @@ function settle(kind, target, v = 0) {
   sp.v = v; sp.set(target);
   if (target === 1) { sfx('pop'); if (kind === 'ai') askAI(); }
 }
-export function closeSummary() { if (openKind) settle(openKind, 0); }
+export function closeSummary() { editing = false; if (openKind) settle(openKind, 0); }
 export function openSummary(kind = 'up') { if (openKind !== kind) begin(kind); settle(kind, 1); }
 export function refreshSummary() {
   if (!openKind || progress < 0.99) return;
